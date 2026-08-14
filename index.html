@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>เกมต่อรูปสร้างภาพ - ปริศนา 20 ด่าน</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Mitr', sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            touch-action: manipulation;
+        }
+        
+        #puzzle-board {
+            display: grid;
+            gap: 2px;
+            background-color: #ffffff33;
+            border: 4px solid #fff;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            aspect-ratio: 1 / 1;
+            margin: 0 auto;
+        }
+
+        .puzzle-piece {
+            background-size: var(--grid-size) var(--grid-size);
+            cursor: pointer;
+            position: relative;
+            transition: transform 0.2s, filter 0.2s, border 0.2s;
+            border: 2px solid transparent;
+        }
+
+        .puzzle-piece.selected {
+            border: 4px solid #ffcc00;
+            filter: brightness(1.2);
+            transform: scale(0.95);
+            z-index: 10;
+        }
+
+        .puzzle-piece .number-guide {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            background: rgba(0, 0, 0, 0.6);
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: bold;
+            display: none;
+            pointer-events: none;
+        }
+
+        .show-numbers .number-guide {
+            display: block;
+        }
+
+        #preview-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-size: cover;
+            background-position: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            z-index: 20;
+        }
+
+        #preview-overlay.active {
+            opacity: 1;
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .star {
+            color: #d1d5db;
+            font-size: 3rem;
+            transition: color 0.3s, transform 0.3s;
+        }
+        .star.earned {
+            color: #fbbf24;
+            text-shadow: 0 0 10px rgba(251, 191, 36, 0.8);
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body class="text-white min-h-screen flex flex-col">
+
+    <header class="p-4 flex flex-col sm:flex-row justify-between items-center bg-white/10 backdrop-blur-md shadow-md gap-4">
+        <div class="text-center sm:text-left">
+            <h1 class="text-2xl font-bold text-yellow-300" id="level-title">ด่านที่ 1: เจ้าหมาน้อยใส่ชุดอวกาศ</h1>
+            <p class="text-sm opacity-80" id="level-subtitle">ธีม: สัตว์น่ารักกับธรรมชาติต่างดาว (2x2)</p>
+        </div>
+        <div class="flex gap-6 text-lg font-semibold">
+            <div class="bg-black/30 px-4 py-2 rounded-lg flex items-center gap-2">
+                ⏱️ <span id="time-display">00:00</span>
+            </div>
+            <div class="bg-black/30 px-4 py-2 rounded-lg flex items-center gap-2" id="moves-container">
+                🔄 <span id="moves-display">0</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 flex flex-col items-center justify-center p-4">
+        
+        <!-- Game Board -->
+        <div id="puzzle-board">
+            <div id="preview-overlay"></div>
+            <!-- Pieces will be injected here by JS -->
+        </div>
+
+        <!-- Controls -->
+        <div class="mt-8 flex flex-wrap justify-center gap-4">
+            <button id="btn-preview" class="px-6 py-3 bg-blue-500 hover:bg-blue-600 rounded-full font-bold shadow-lg transition transform hover:scale-105 select-none touch-manipulation">
+                👁️ กดค้างเพื่อดูภาพเต็ม
+            </button>
+            <button id="btn-numbers" class="px-6 py-3 bg-purple-500 hover:bg-purple-600 rounded-full font-bold shadow-lg transition transform hover:scale-105">
+                🔢 เปิด/ปิด ตัวเลข
+            </button>
+            <button onclick="initGame()" class="px-6 py-3 bg-gray-500 hover:bg-gray-600 rounded-full font-bold shadow-lg transition transform hover:scale-105">
+                🔄 เริ่มใหม่
+            </button>
+        </div>
+    </main>
+
+    <!-- Level Complete Modal -->
+    <div id="modal-success" class="modal-overlay">
+        <div class="bg-white text-gray-800 p-8 rounded-2xl max-w-sm w-full text-center shadow-2xl transform scale-95 transition-transform" id="modal-success-content">
+            <h2 class="text-3xl font-bold text-green-600 mb-2">สำเร็จ!</h2>
+            <p class="text-gray-600 mb-4" id="success-message">คุณต่อภาพเสร็จสมบูรณ์</p>
+            
+            <div class="flex justify-center gap-2 mb-6" id="star-container">
+                <span class="star" id="star-1">★</span>
+                <span class="star" id="star-2">★</span>
+                <span class="star" id="star-3">★</span>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-4 mb-6 text-sm">
+                <div class="bg-gray-100 p-3 rounded-lg">
+                    <div class="text-gray-500">เวลา</div>
+                    <div class="text-xl font-bold" id="result-time">00:00</div>
+                </div>
+                <div class="bg-gray-100 p-3 rounded-lg">
+                    <div class="text-gray-500">สลับภาพ</div>
+                    <div class="text-xl font-bold" id="result-moves">0</div>
+                </div>
+            </div>
+
+            <button onclick="nextLevel()" id="btn-next-level" class="w-full py-3 bg-green-500 hover:bg-green-600 text-white rounded-xl font-bold text-lg shadow-lg">
+                ด่านต่อไป ➡️
+            </button>
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="modal-gameover" class="modal-overlay">
+        <div class="bg-white text-gray-800 p-8 rounded-2xl max-w-sm w-full text-center shadow-2xl">
+            <h2 class="text-3xl font-bold text-red-600 mb-2">หมดเวลา / เกินกำหนด!</h2>
+            <p class="text-gray-600 mb-6" id="gameover-message">คุณทำภารกิจไม่สำเร็จ ลองใหม่อีกครั้งนะ</p>
+            <button onclick="initGame()" class="w-full py-3 bg-blue-500 hover:bg-blue-600 text-white rounded-xl font-bold text-lg shadow-lg">
+                🔄 ลองอีกครั้ง
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Game Configuration Data (Based on GDD)
+        const levels = [
+            // Phase 1 (Tutorial)
+            { id: 1, size: 2, title: "เจ้าหมาน้อยใส่ชุดอวกาศ", subtitle: "Phase 1: Tutorial (มีลูกศร/ตัวเลขช่วย ภาพสังเกตง่าย)", img: "https://image.pollinations.ai/prompt/cute%20dog%20wearing%20spacesuit%20simple%202d%20flat%20vector%20kids%20illustration%20bright%20colors?width=600&height=600&nologo=true" },
+            { id: 2, size: 2, title: "แมวน้ำนอนบนภูเขาน้ำแข็ง", subtitle: "Phase 1: สัตว์น่ารัก (ยังคงความง่าย)", img: "https://image.pollinations.ai/prompt/cute%20seal%20sleeping%20on%20iceberg%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 3, size: 3, title: "นกฮูกตาโตในป่าเวทมนตร์", subtitle: "Phase 1: สัตว์น่ารัก (ขยายเป็น 3x3 มีตัวเลขช่วย)", img: "https://image.pollinations.ai/prompt/cute%20owl%20with%20big%20eyes%20in%20magical%20forest%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 4, size: 3, title: "ไดโนเสาร์ตัวน้อยกินใบไม้", subtitle: "Phase 1: สัตว์น่ารัก (ซ่อนตัวเลข ต้องสังเกตเอง)", img: "https://image.pollinations.ai/prompt/cute%20little%20dinosaur%20eating%20leaves%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 5, size: 3, title: "[Boss 1] กระต่ายบินบนบอลลูน", subtitle: "Phase 1: Boss (จับเวลา 2 นาที)", img: "https://image.pollinations.ai/prompt/cute%20bunny%20flying%20in%20hot%20air%20balloon%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true", timeLimit: 120 },
+            
+            // Phase 2 (Vehicles/Lines)
+            { id: 6, size: 3, title: "รถไฟสายไหมวิ่งผ่านสะพาน", subtitle: "Phase 2: ยานพาหนะ (ฝึกต่อเส้นทางรถไฟ)", img: "https://image.pollinations.ai/prompt/colorful%20train%20on%20a%20bridge%20simple%202d%20flat%20vector%20kids%20illustration%20clear%20lines?width=600&height=600&nologo=true" },
+            { id: 7, size: 3, title: "เรือโจรสลัดแล่นในทะเลสีฟ้า", subtitle: "Phase 2: ยานพาหนะ (สังเกตก้อนเมฆและคลื่นทะเล)", img: "https://image.pollinations.ai/prompt/pirate%20ship%20in%20blue%20sea%20with%20clouds%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 8, size: 3, title: "จรวดกำลังทะยานสู่อวกาศ", subtitle: "Phase 2: ยานพาหนะ (ภาพแนวตั้ง สังเกตเปลวไฟ)", img: "https://image.pollinations.ai/prompt/rocket%20launching%20into%20space%20with%20fire%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 9, size: 3, title: "เมืองอนาคตมีรถลอยฟ้า", subtitle: "Phase 2: ยานพาหนะ (รายละเอียดภาพเยอะขึ้น)", img: "https://image.pollinations.ai/prompt/futuristic%20city%20with%20flying%20cars%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 10, size: 3, title: "[Boss 2] สถานีอวกาศ 3D", subtitle: "Phase 2: Boss (สลับไม่เกิน 20 ครั้ง)", img: "https://image.pollinations.ai/prompt/space%20station%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true", moveLimit: 20 },
+
+            // Phase 3 (Innovation)
+            { id: 11, size: 3, title: "ห้องแล็บหุ่นยนต์ AI", subtitle: "Phase 3: นวัตกรรม (ภาพรายละเอียดซับซ้อน)", img: "https://image.pollinations.ai/prompt/AI%20robot%20laboratory%20room%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 12, size: 4, title: "ระบบสุริยะและดาวเคราะห์", subtitle: "Phase 3: นวัตกรรม (ขยายเป็น 4x4 เปิดตัวเลขช่วย)", img: "https://image.pollinations.ai/prompt/solar%20system%20planets%20sun%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 13, size: 4, title: "วงจรไฟฟ้าดิจิทัลแสงนีออน", subtitle: "Phase 3: นวัตกรรม (ปิดตัวเลข สังเกตสายไฟ)", img: "https://image.pollinations.ai/prompt/neon%20glowing%20digital%20circuit%20board%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 14, size: 4, title: "โลกใต้ทะเลลึกและเรืองแสง", subtitle: "Phase 3: นวัตกรรม (ภาพโทนเข้ม หายากขึ้น)", img: "https://image.pollinations.ai/prompt/deep%20dark%20sea%20world%20glowing%20creatures%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 15, size: 4, title: "[Boss 3] โรงงานหุ่นยนต์ไซเบอร์", subtitle: "Phase 3: Boss (ภาพโทนสีเดียวกัน)", img: "https://image.pollinations.ai/prompt/cyber%20robot%20factory%20inside%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+
+            // Phase 4 (Master)
+            { id: 16, size: 4, title: "ปราสาทลอยฟ้าในหมอก", subtitle: "Phase 4: มิติปริศนา (ภาพฟุ้ง ซับซ้อน)", img: "https://image.pollinations.ai/prompt/floating%20castle%20in%20sky%20clouds%20fog%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 17, size: 4, title: "คริสตัลเวทมนตร์หลากสี", subtitle: "Phase 4: มิติปริศนา (สีกลมกลืนกันมาก)", img: "https://image.pollinations.ai/prompt/colorful%20glowing%20magic%20crystals%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 18, size: 5, title: "เขาวงกตพิกเซลอาร์ต", subtitle: "Phase 4: มิติปริศนา (ขยายเป็น 5x5 มีตัวเลขช่วย)", img: "https://image.pollinations.ai/prompt/maze%20pixel%20art%20style%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 19, size: 5, title: "แผนที่โลกแฟนตาซีโบราณ", subtitle: "Phase 4: มิติปริศนา (ปิดตัวเลข ต่อเส้นขอบทวีป)", img: "https://image.pollinations.ai/prompt/ancient%20fantasy%20world%20map%20continents%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true" },
+            { id: 20, size: 5, title: "[Final Boss] กาแล็กซี AI", subtitle: "Phase 4: Final Boss (3 นาที & สลับไม่เกิน 40 ครั้ง)", img: "https://image.pollinations.ai/prompt/digital%20AI%20galaxy%20core%20simple%202d%20flat%20vector%20kids%20illustration?width=600&height=600&nologo=true", timeLimit: 180, moveLimit: 40 }
+        ];
+
+        let currentLevelIndex = 0;
+        let gameState = {
+            pieces: [], // current order
+            correctOrder: [], // intended order
+            size: 2,
+            moves: 0,
+            timeElapsed: 0,
+            timerInterval: null,
+            selectedPieceIndex: null,
+            isPlaying: false,
+            timeLimit: null,
+            moveLimit: null
+        };
+
+        // DOM Elements
+        const board = document.getElementById('puzzle-board');
+        const previewOverlay = document.getElementById('preview-overlay');
+        const titleEl = document.getElementById('level-title');
+        const subtitleEl = document.getElementById('level-subtitle');
+        const timeDisplay = document.getElementById('time-display');
+        const movesDisplay = document.getElementById('moves-display');
+        const movesContainer = document.getElementById('moves-container');
+
+        function initLevel(index) {
+            // Check if level exists, else loop back or win game
+            if (index >= levels.length) {
+                // Game completely cleared
+                currentLevelIndex = 0; 
+                index = 0;
+            }
+
+            const levelConfig = levels[index];
+            gameState.size = levelConfig.size;
+            gameState.moves = 0;
+            gameState.timeElapsed = 0;
+            gameState.selectedPieceIndex = null;
+            gameState.isPlaying = true;
+            gameState.timeLimit = levelConfig.timeLimit || null;
+            gameState.moveLimit = levelConfig.moveLimit || null;
+
+            // Update UI
+            titleEl.textContent = `ด่านที่ ${levelConfig.id}: ${levelConfig.title}`;
+            subtitleEl.textContent = levelConfig.subtitle;
+            previewOverlay.style.backgroundImage = `url(${levelConfig.img})`;
+            updateHUD();
+
+            // Set Grid Size CSS
+            board.style.gridTemplateColumns = `repeat(${gameState.size}, 1fr)`;
+            board.style.gridTemplateRows = `repeat(${gameState.size}, 1fr)`;
+
+            // Create Pieces Data
+            const totalPieces = gameState.size * gameState.size;
+            gameState.correctOrder = Array.from({length: totalPieces}, (_, i) => i);
+            gameState.pieces = [...gameState.correctOrder];
+
+            // Shuffle pieces (ensure it's not solved immediately)
+            do {
+                gameState.pieces.sort(() => Math.random() - 0.5);
+            } while (checkWinCondition() && totalPieces > 1);
+
+            renderBoard(levelConfig.img);
+            startTimer();
+            
+            // Default numbers setting based on Phase/GDD Instructions
+            // เปิดตัวเลขให้ด่าน: 1, 2, 3, 12, 18
+            if(levelConfig.id <= 3 || levelConfig.id === 12 || levelConfig.id === 18) {
+                board.classList.add('show-numbers');
+            } else {
+                // ปิดตัวเลขให้ด่านอื่นๆ เพื่อเพิ่มความท้าทายตาม GDD
+                board.classList.remove('show-numbers');
+            }
+        }
+
+        function renderBoard(imgSrc) {
+            board.innerHTML = '';
+            board.appendChild(previewOverlay); // keep overlay
+
+            const piecePercentage = 100 / (gameState.size - 1);
+            
+            gameState.pieces.forEach((pieceValue, currentIndex) => {
+                const piece = document.createElement('div');
+                piece.className = 'puzzle-piece';
+                piece.dataset.index = currentIndex;
+                
+                // Calculate original background position for this piece value
+                const row = Math.floor(pieceValue / gameState.size);
+                const col = pieceValue % gameState.size;
+                
+                piece.style.backgroundImage = `url(${imgSrc})`;
+                piece.style.setProperty('--grid-size', `${gameState.size * 100}%`);
+                
+                // For a 3x3 grid, size is 300%. background-position goes from 0% to 100%
+                // Left position: col * (100 / (size - 1))
+                const bgX = gameState.size > 1 ? col * (100 / (gameState.size - 1)) : 0;
+                const bgY = gameState.size > 1 ? row * (100 / (gameState.size - 1)) : 0;
+                
+                piece.style.backgroundPosition = `${bgX}% ${bgY}%`;
+
+                // Add Number Guide
+                const num = document.createElement('div');
+                num.className = 'number-guide';
+                num.textContent = pieceValue + 1;
+                piece.appendChild(num);
+
+                // Event Listener for Click to Swap
+                piece.addEventListener('click', () => handlePieceClick(currentIndex));
+
+                board.appendChild(piece);
+            });
+        }
+
+        function handlePieceClick(index) {
+            if (!gameState.isPlaying) return;
+
+            const pieceElements = document.querySelectorAll('.puzzle-piece');
+
+            if (gameState.selectedPieceIndex === null) {
+                // Select first piece
+                gameState.selectedPieceIndex = index;
+                pieceElements[index].classList.add('selected');
+            } else {
+                // Select second piece and swap
+                if (gameState.selectedPieceIndex !== index) {
+                    swapPieces(gameState.selectedPieceIndex, index);
+                    gameState.moves++;
+                    updateHUD();
+                    
+                    // Check move limits
+                    if (gameState.moveLimit && gameState.moves >= gameState.moveLimit && !checkWinCondition()) {
+                        triggerGameOver("เกินจำนวนครั้งที่กำหนดแล้ว!");
+                        return;
+                    }
+
+                    if (checkWinCondition()) {
+                        triggerWin();
+                    }
+                }
+                
+                // Deselect
+                pieceElements[gameState.selectedPieceIndex].classList.remove('selected');
+                gameState.selectedPieceIndex = null;
+            }
+        }
+
+        function swapPieces(index1, index2) {
+            // Swap in state array
+            const temp = gameState.pieces[index1];
+            gameState.pieces[index1] = gameState.pieces[index2];
+            gameState.pieces[index2] = temp;
+            
+            // Re-render board to reflect changes visually
+            const currentLevel = levels[currentLevelIndex];
+            renderBoard(currentLevel.img);
+        }
+
+        function checkWinCondition() {
+            for (let i = 0; i < gameState.pieces.length; i++) {
+                if (gameState.pieces[i] !== gameState.correctOrder[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function startTimer() {
+            clearInterval(gameState.timerInterval);
+            gameState.timerInterval = setInterval(() => {
+                if(!gameState.isPlaying) return;
+                
+                gameState.timeElapsed++;
+                updateHUD();
+
+                if (gameState.timeLimit && gameState.timeElapsed >= gameState.timeLimit) {
+                    triggerGameOver("หมดเวลาแล้ว!");
+                }
+            }, 1000);
+        }
+
+        function updateHUD() {
+            // Format time display
+            let displayTime = gameState.timeElapsed;
+            let timeColor = "text-white";
+
+            if (gameState.timeLimit) {
+                const timeLeft = gameState.timeLimit - gameState.timeElapsed;
+                displayTime = timeLeft;
+                if (timeLeft <= 10) timeColor = "text-red-400 font-bold animate-pulse";
+            }
+
+            const mins = Math.floor(displayTime / 60).toString().padStart(2, '0');
+            const secs = (displayTime % 60).toString().padStart(2, '0');
+            
+            timeDisplay.textContent = `${mins}:${secs}`;
+            timeDisplay.className = timeColor;
+
+            // Format moves display
+            let moveText = gameState.moves;
+            let moveColor = "text-white";
+            if (gameState.moveLimit) {
+                moveText = `${gameState.moves} / ${gameState.moveLimit}`;
+                if (gameState.moveLimit - gameState.moves <= 5) moveColor = "text-red-400 font-bold";
+            }
+            movesDisplay.textContent = moveText;
+            movesDisplay.className = moveColor;
+        }
+
+        function triggerWin() {
+            gameState.isPlaying = false;
+            clearInterval(gameState.timerInterval);
+            board.classList.remove('show-numbers'); // hide numbers to show clear picture
+            
+            // Calculate Stars
+            let stars = 1;
+            const idealMoves = gameState.size * gameState.size; // rough estimate
+            if (gameState.moves <= idealMoves * 1.5) stars++;
+            if (gameState.moves <= idealMoves * 1.1) stars++;
+            
+            // Populate Modal
+            document.getElementById('result-time').textContent = document.getElementById('time-display').textContent;
+            document.getElementById('result-moves').textContent = gameState.moves;
+            
+            // Animate stars
+            const starEls = [document.getElementById('star-1'), document.getElementById('star-2'), document.getElementById('star-3')];
+            starEls.forEach(s => s.classList.remove('earned'));
+            
+            document.getElementById('modal-success').classList.add('active');
+            
+            // Stagger star animation
+            setTimeout(() => { if(stars >= 1) starEls[0].classList.add('earned'); }, 300);
+            setTimeout(() => { if(stars >= 2) starEls[1].classList.add('earned'); }, 600);
+            setTimeout(() => { if(stars >= 3) starEls[2].classList.add('earned'); }, 900);
+        }
+
+        function triggerGameOver(msg) {
+            gameState.isPlaying = false;
+            clearInterval(gameState.timerInterval);
+            document.getElementById('gameover-message').textContent = msg;
+            document.getElementById('modal-gameover').classList.add('active');
+        }
+
+        function nextLevel() {
+            document.getElementById('modal-success').classList.remove('active');
+            currentLevelIndex++;
+            initLevel(currentLevelIndex);
+        }
+
+        function initGame() {
+            document.getElementById('modal-success').classList.remove('active');
+            document.getElementById('modal-gameover').classList.remove('active');
+            initLevel(currentLevelIndex);
+        }
+
+        // Button Listeners
+        document.getElementById('btn-numbers').addEventListener('click', () => {
+            board.classList.toggle('show-numbers');
+        });
+
+        // Preview Button (Hold behavior for both mouse and touch)
+        const btnPreview = document.getElementById('btn-preview');
+        
+        const showPreview = (e) => { e.preventDefault(); previewOverlay.classList.add('active'); };
+        const hidePreview = (e) => { e.preventDefault(); previewOverlay.classList.remove('active'); };
+
+        btnPreview.addEventListener('mousedown', showPreview);
+        btnPreview.addEventListener('mouseup', hidePreview);
+        btnPreview.addEventListener('mouseleave', hidePreview);
+        btnPreview.addEventListener('touchstart', showPreview);
+        btnPreview.addEventListener('touchend', hidePreview);
+
+        // Start Game
+        window.onload = () => {
+            initLevel(currentLevelIndex);
+        };
+    </script>
+</body>
+</html>
